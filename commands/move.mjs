@@ -1,5 +1,3 @@
-export const decOnly = true;
-
 import { SlashCommandBuilder, ChannelType } from "discord.js";
 import { sendLog } from "../utils/logger.mjs";
 
