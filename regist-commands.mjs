@@ -1,89 +1,148 @@
-import fs from "fs";
-import path from "path";
-import { REST, Routes } from "discord.js";
+import {
+    REST,
+    Routes
+} from "discord.js";
 
-export default async function CommandsRegister(client) {
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
 
+// 現在のファイルの場所
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Renderの環境変数
+const TOKEN = process.env.TOKEN;
+const CLIENT_ID = process.env.CLIENT_ID;
+
+// 登録するサーバーIDを取得
+const GUILD_IDS = Object.entries(process.env)
+    .filter(([key]) =>
+        /^[A-Z0-9]+_GUILD_ID$/.test(key)
+    )
+    .map(([, value]) => value.trim())
+    .filter(Boolean);
+
+// 登録モード
 const MODE = process.env.COMMAND_MODE || "deploy";
 
-  
-  const commandsGlobal = [];
-  const commandsSaba = [];
-  const commandsPath = path.join(process.cwd(), "commands");
+// Discord APIに接続
+const rest = new REST({ version: "10" })
+    .setToken(TOKEN);
 
-  console.log("=== Command Loader Debug ===");
-  console.log("commandsPath:", commandsPath);
-  console.log("files in commandsPath:", fs.readdirSync(commandsPath));
-  console.log("============================");
-  
-  const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith(".mjs"));
 
-  
-  const rest = new REST({ version: "10" }).setToken(process.env.TOKEN);
+// コマンドを読み込む
+async function loadCommands() {
 
-  for (const file of commandFiles) {
-    const filePath = path.join(commandsPath, file);
-    const command = await import(filePath);
-    
-    if (command.data) {
-      
-         //重複コマンドがあったら登録をスキップ
-      if (client.commands.has(command.data.name)) {
-        console.warn(`⚠ 重複コマンド名: ${command.data.name}（${file}）`);
-        continue;
-      }
-      
-      if (command.devOnly){
-        commandsSaba.push(command.data.toJSON());
-      } else {
-        commandsGlobal.push(command.data.toJSON());
-      }
-      
-      client.commands.set(command.data.name, command);
-      console.log(`よみこみ完了！: ${command.data.name}`);
+    const commandsPath = path.join(
+        __dirname,
+        "commands"
+    );
+
+    const files = await fs.readdir(commandsPath);
+
+    const commands = [];
+
+    for (const file of files) {
+
+        if (!file.endsWith(".mjs")) continue;
+
+        const filePath = path.join(
+            commandsPath,
+            file
+        );
+
+        const commandModule = await import(
+            pathToFileURL(filePath).href
+        );
+
+        const command = commandModule.default;
+
+        if (!command?.data) {
+            console.warn(
+                `Sleepy: コマンドデータがありません… → ${file}`
+            );
+            continue;
+        }
+
+        commands.push(command.data.toJSON());
+
+        console.log(
+            `Sleepy: 登録対象 → ${command.data.name}`
+        );
     }
- }
-  
-  //コマンド削除モード
-if( MODE === "delete"){
-  console.log("コマンド削除モード");
-  
-  try{
-    console.log("ギルドコマンド削除中…")
-    await rest.put(
-      Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID),
-      { body : [] }
-    );
 
-    console.log("グローバルコマンド削除中...")
-    await rest.put(
-      Routes.applicationCommands(process.env.CLIENT_ID),
-      { body : [] }
-    );
-  
-    console.log("全コマンド削除完了！");
-  } catch (error){
-    console.error("削除失敗…", error);
-  }
-  return;
+    return commands;
 }
-  
 
-  try {
-  console.log(`鯖内用コマンド登録: ${commandsSaba.length}件`);
-  await rest.put(
-    Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID),
-    { body: commandsSaba }
-  );
 
-  console.log(`Global コマンド登録: ${commandsGlobal.length}件`);
-  await rest.put(
-    Routes.applicationCommands(process.env.CLIENT_ID),
-    { body: commandsGlobal }
-  );
-    
-    console.log("登録完了！");
-  } catch (error) {
-    console.error("失敗…:", error);
-  }
+// コマンド登録処理
+async function registerCommands() {
+
+    // 必須環境変数の確認
+    if (!TOKEN) {
+        throw new Error("TOKENが設定されていません…");
+    }
+
+    if (!CLIENT_ID) {
+        throw new Error("CLIENT_IDが設定されていません…");
+    }
+
+    if (GUILD_IDS.length === 0) {
+        throw new Error(
+            "CASILUNE_GUILD_ID または AJI_GUILD_ID が設定されていません…"
+        );
+    }
+
+    // コマンド読み込み
+    const commands = await loadCommands();
+
+    // サーバーごとに処理
+    for (const guildId of GUILD_IDS) {
+
+        const route = Routes.applicationGuildCommands(
+            CLIENT_ID,
+            guildId
+        );
+
+        // 登録
+        if (MODE === "deploy") {
+
+            await rest.put(route, {
+                body: commands
+            });
+
+            console.log(
+                `Sleepy: ${guildId} にコマンドを登録しました！`
+            );
+        }
+
+        // 全削除
+        else if (MODE === "delete") {
+
+            await rest.put(route, {
+                body: []
+            });
+
+            console.log(
+                `Sleepy: ${guildId} のコマンドを削除しました。`
+            );
+        }
+
+        else {
+            throw new Error(
+                `COMMAND_MODEの設定を確認してね: ${MODE}`
+            );
+        }
+    }
 }
+
+
+// 実行
+registerCommands().catch(error => {
+    console.error(
+        "Sleepy: コマンド登録に失敗しました…",
+        error
+    );
+});

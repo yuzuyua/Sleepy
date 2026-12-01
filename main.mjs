@@ -1,66 +1,131 @@
-import fs from "fs";
-import path from "path";
+import {
+    Client,
+    GatewayIntentBits,
+    Collection
+} from "discord.js";
+
 import express from "express";
-import { Client, Collection, Events, GatewayIntentBits, ActivityType, EmbedBuilder } from "discord.js";
-import CommandsRegister from "./regist-commands.mjs";
 
-import Sequelize from "sequelize";
-import Parser from 'rss-parser';
-const parser = new Parser();
+import fs from "node:fs/promises";
+import path from "node:path";
+import {
+    fileURLToPath,
+    pathToFileURL
+} from "node:url";
 
-let postCount = 0;
-const app = express();
-app.listen(3000);
-app.post('/', function(req, res) {
-  console.log(`Received POST request.`);
-  
-  postCount++;
-  if (postCount == 10) {
-    trigger();
-    postCount = 0;
-  }
-  
-  res.send('POST response by glitch');
-})
-app.get('/', function(req, res) {
-  res.send('<a href="https://note.com/exteoi/n/n0ea64e258797</a> に解説があります。');
-})
+import { handleInteraction } from "./handlers/interaction-handler.mjs";
 
+// 現在のファイルの場所を取得
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Discord Botを作成
 const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent,
-    GatewayIntentBits.GuildVoiceStates,
-  ],
+    intents: [
+        GatewayIntentBits.Guilds,
+        GatewayIntentBits.GuildVoiceStates
+    ]
 });
 
+// コマンドを保存する場所
 client.commands = new Collection();
-CommandsRegister(client);
 
-client.on("clientReady", async () => {
-  await client.user.setActivity('🌟', { type: ActivityType.Custom, state: "現在開発中！" });
-  console.log(`${client.user.tag} がログインしました！`);
+// コマンドを読み込む
+async function loadCommands() {
+
+    const commandsPath = path.join(
+        __dirname,
+        "commands"
+    );
+
+    const files = await fs.readdir(commandsPath);
+
+    for (const file of files) {
+
+        // .mjsファイルだけ読み込む
+        if (!file.endsWith(".mjs")) continue;
+
+        const filePath = path.join(
+            commandsPath,
+            file
+        );
+
+        const command = await import(
+            pathToFileURL(filePath).href
+        );
+
+        const commandData = command.default;
+
+        // コマンド情報が正しく存在するか確認
+        if (!commandData?.data || !commandData?.execute) {
+            console.warn(
+                `Sleepy: コマンドの形式が確認できません: ${file}`
+            );
+            continue;
+        }
+
+        // コマンドを登録
+        client.commands.set(
+            commandData.data.name,
+            commandData
+        );
+
+        console.log(
+            `Sleepy: コマンド読み込み完了 → ${commandData.data.name}`
+        );
+    }
+}
+
+// Bot起動時
+client.once("clientReady", () => {
+
+    console.log(
+        `Sleepy 起動完了！ログインユーザー: ${client.user.tag}`
+    );
 });
 
-client.login(process.env.TOKEN);
+// コマンド実行時
+client.on(
+    "interactionCreate",
+    handleInteraction
+);
 
-client.on("interactionCreate", async (interaction) => {
-  if (!interaction.isCommand()) return;
+// Render用のWebサーバー
+const app = express();
 
-  const command = client.commands.get(interaction.commandName);
-  if (!command) {
-    console.error(`Command not found: ${interaction.commandName}`);
-    return;
-  }
+app.get("/", (req, res) => {
+    res.send("Sleepy is running!");
+});
 
-  try {
-    await command.execute(interaction);
-  } catch (error) {
-    console.error(error);
-    await interaction.reply({
-      content: 'コマンドの実行中にエラーが発生しました',
-      ephemeral: true
-    });
-  }
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, () => {
+    console.log(
+        `Sleepy: Webサーバー起動 → ${PORT}`
+    );
+});
+
+// 起動処理
+async function start() {
+
+    // TOKENが設定されているか確認
+    if (!process.env.TOKEN) {
+        throw new Error(
+            "TOKENが設定されていません！"
+        );
+    }
+
+    // コマンドを読み込む
+    await loadCommands();
+
+    // Discordにログイン
+    await client.login(process.env.TOKEN);
+}
+
+// Bot起動
+start().catch(error => {
+    console.error(
+        "Sleepyの起動に失敗しました…",
+        error
+    );
 });
