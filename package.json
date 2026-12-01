@@ -4,7 +4,7 @@
   "description": "Sleepy - Discord sleep support bot",
   "main": "main.mjs",
   "scripts": {
-    "start": "node main.mjs"
+    "start": "node regist-commands.mjs && node main.mjs"
   },
   "dependencies": {
     "discord.js": "^14.14.1",
