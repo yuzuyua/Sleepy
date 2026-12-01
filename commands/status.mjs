@@ -1,5 +1,3 @@
-export const devOnly = true;
-
 import { SlashCommandBuilder } from "discord.js";
 import { sendLog } from "../utils/logger.mjs";
 
