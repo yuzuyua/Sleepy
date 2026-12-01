@@ -1,2 +1,21 @@
 # Sleepy
 for Discord bot 
+
+
+SERVERNAME_GUILD_ID
+サーバーID
+
+SERVERNAME_MEMBER_ROLE_ID
+メンバーロールID
+
+SERVERNAME_ADMIN_ROLE_ID
+管理者ロールID
+
+SERVERNAME_LOG_MOVE_CHANNEL_ID
+ログチャンネルID　移動・切断
+
+SERVERNAME_LOG_MUTE_CHANNEL_ID
+ログチャンネルID　ミュート・スピーカーミュート
+
+SERVERNAME_LOG_STATUS_CHANNEL_ID
+ログチャンネルID　チャンネルステータス設定
