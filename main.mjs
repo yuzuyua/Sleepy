@@ -13,7 +13,7 @@ import {
     pathToFileURL
 } from "node:url";
 
-import { handleInteraction } from "./handlers/interaction-handler.mjs";
+import { handleInteraction } from "./handler/interaction-handler.mjs";
 
 // 現在のファイルの場所を取得
 const __filename = fileURLToPath(import.meta.url);
